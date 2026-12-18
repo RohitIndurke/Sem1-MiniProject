@@ -1,150 +1,191 @@
-import { Check, Plus, ChevronRight, Target, Layers } from "lucide-react";
+import { Card, Row, Col, ProgressBar, Badge, ListGroup, Button } from "react-bootstrap";
+import { Check, Plus, ChevronRight, Award } from "lucide-react";
+
+const FACTOR_META = [
+  { key: "skills", label: "Skill Coverage", weight: "42%" },
+  { key: "semantic", label: "Semantic Relevance", weight: "28%" },
+  { key: "experience", label: "Experience Fit", weight: "12%" },
+  { key: "education", label: "Education Fit", weight: "8%" },
+  { key: "quality", label: "ATS Structure & Impact", weight: "10%" },
+];
 
 export function ReviewInfoCard({ analysis, filename, onBack, onContinue }) {
   if (!analysis) return null;
 
+  const factors = analysis.factor_scores || {
+    skills: analysis.keyword_match_score,
+    semantic: analysis.similarity_score,
+    experience: analysis.experience_score ?? 80,
+    education: analysis.education_score ?? 80,
+    quality: analysis.quality_score ?? 75,
+  };
+
   return (
-    <div className="w-full max-w-2xl bg-white rounded-2xl shadow-xs border border-slate-200/80 p-7 sm:p-8 transition-all">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6 pb-3 border-b border-slate-100">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-            Review Info & ATS Analysis
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Analyzed document: <span className="font-semibold text-slate-700">{filename}</span>
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="text-xs sm:text-sm font-medium text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
-        >
-          ← Back
-        </button>
-      </div>
-
-      {/* Main Score & Metrics Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-5 rounded-2xl bg-slate-50/70 border border-slate-200/70 mb-6">
-        {/* Score Ring */}
-        <div className="flex flex-col items-center justify-center text-center">
-          <div className="size-24 rounded-full border-4 border-blue-600 bg-white flex flex-col items-center justify-center shadow-xs">
-            <span className="text-2xl font-extrabold text-slate-900">
-              {analysis.score}%
-            </span>
-            <span className="text-[9px] uppercase tracking-wider font-semibold text-slate-400">
-              Match
-            </span>
+    <Card className="shadow-sm border">
+      <Card.Body className="p-4">
+        <div className="d-flex justify-content-between align-items-center pb-3 mb-4 border-bottom">
+          <div>
+            <h4 className="fw-bold mb-1">Multi-Factor ATS Analysis</h4>
+            <p className="text-muted small mb-0">
+              Document: <strong>{filename}</strong>
+            </p>
           </div>
-          <span className="mt-2 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100/70 text-blue-700">
-            {analysis.match_level}
-          </span>
+          <Button variant="link" size="sm" onClick={onBack} className="text-decoration-none text-secondary p-0">
+            ← Back
+          </Button>
         </div>
 
-        {/* Breakdown Stats */}
-        <div className="sm:col-span-2 grid grid-cols-2 gap-3 content-center">
-          <div className="p-3 rounded-xl bg-white border border-slate-200/80">
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium mb-1">
-              <Target className="size-3.5 text-blue-600" />
-              Semantic Match
-            </div>
-            <div className="text-lg font-bold text-slate-900">
-              {analysis.similarity_score}%
-            </div>
-          </div>
+        {/* Score Summary & 5 Factors */}
+        <Card bg="light" className="border mb-4">
+          <Card.Body>
+            <Row className="align-items-center g-4">
+              <Col md={4} className="text-center">
+                <div className="display-6 fw-bold text-primary">{analysis.score}%</div>
+                <Badge bg="primary" className="mb-2">
+                  {analysis.match_level}
+                </Badge>
+                {analysis.benchmark?.summary && (
+                  <div className="small text-muted d-flex align-items-center justify-content-center gap-1 mt-1">
+                    <Award size={14} className="text-warning" />
+                    <span>
+                      {analysis.benchmark.percentile >= 50
+                        ? `Top ${(100 - analysis.benchmark.percentile).toFixed(1)}% vs. Benchmark`
+                        : `Outperforms ${analysis.benchmark.percentile.toFixed(1)}% of Benchmark`}
+                    </span>
+                  </div>
+                )}
+              </Col>
 
-          <div className="p-3 rounded-xl bg-white border border-slate-200/80">
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium mb-1">
-              <Layers className="size-3.5 text-blue-600" />
-              Skill Overlap
-            </div>
-            <div className="text-lg font-bold text-slate-900">
-              {analysis.keyword_match_score}%
-            </div>
-          </div>
+              <Col md={8}>
+                <div className="d-flex flex-column gap-2">
+                  {FACTOR_META.map((f) => {
+                    const val = Math.round(factors[f.key] ?? 0);
+                    const variant =
+                      val >= 75 ? "success" : val >= 50 ? "primary" : val >= 30 ? "warning" : "danger";
+                    return (
+                      <div key={f.key}>
+                        <div className="d-flex justify-content-between small mb-1">
+                          <span>
+                            {f.label} <span className="text-muted">({f.weight})</span>
+                          </span>
+                          <strong>{val}%</strong>
+                        </div>
+                        <ProgressBar now={Math.max(4, val)} variant={variant} style={{ height: "7px" }} />
+                      </div>
+                    );
+                  })}
+                </div>
+              </Col>
+            </Row>
+          </Card.Body>
+        </Card>
 
-          <div className="p-3 rounded-xl bg-white border border-slate-200/80">
-            <div className="text-xs text-emerald-600 font-medium mb-1">
-              Skills Found
-            </div>
-            <div className="text-lg font-bold text-emerald-600">
-              {analysis.total_matched}
-            </div>
-          </div>
+        {/* Quick Metrics */}
+        <Row className="g-2 mb-4">
+          <Col xs={6} sm={3}>
+            <Card className="h-100 text-center">
+              <Card.Body className="py-2 px-2">
+                <div className="small text-muted">Skills Found</div>
+                <div className="fs-5 fw-bold text-success">{analysis.total_matched}</div>
+              </Card.Body>
+            </Card>
+          </Col>
+          <Col xs={6} sm={3}>
+            <Card className="h-100 text-center">
+              <Card.Body className="py-2 px-2">
+                <div className="small text-muted">Missing Skills</div>
+                <div className="fs-5 fw-bold text-warning">{analysis.total_missing}</div>
+              </Card.Body>
+            </Card>
+          </Col>
+          <Col xs={6} sm={3}>
+            <Card className="h-100 text-center">
+              <Card.Body className="py-2 px-2">
+                <div className="small text-muted">Experience</div>
+                <div className="fw-bold small mt-1">
+                  {analysis.experience_summary?.candidate_years ?? 0} yrs /{" "}
+                  {analysis.experience_summary?.required_years || "Any"}
+                </div>
+              </Card.Body>
+            </Card>
+          </Col>
+          <Col xs={6} sm={3}>
+            <Card className="h-100 text-center">
+              <Card.Body className="py-2 px-2">
+                <div className="small text-muted">Education</div>
+                <div className="fw-bold small mt-1 text-truncate">
+                  {analysis.education_summary?.candidate_level || "Detected"}
+                </div>
+              </Card.Body>
+            </Card>
+          </Col>
+        </Row>
 
-          <div className="p-3 rounded-xl bg-white border border-slate-200/80">
-            <div className="text-xs text-amber-600 font-medium mb-1">
-              Missing Skills
-            </div>
-            <div className="text-lg font-bold text-amber-600">
-              {analysis.total_missing}
-            </div>
-          </div>
+        {/* Matched vs Missing Skills */}
+        <Row className="g-3 mb-4">
+          <Col md={6}>
+            <Card className="h-100">
+              <Card.Header className="bg-white small fw-bold text-success">
+                MATCHING SKILLS ({analysis.matching_keywords?.length || 0})
+              </Card.Header>
+              <Card.Body className="d-flex flex-wrap gap-1 align-content-start">
+                {analysis.matching_keywords?.map((kw) => (
+                  <Badge key={kw} bg="success-subtle" text="success" className="border d-inline-flex align-items-center gap-1 fw-medium py-1 px-2">
+                    <Check size={12} /> {kw}
+                  </Badge>
+                ))}
+              </Card.Body>
+            </Card>
+          </Col>
+
+          <Col md={6}>
+            <Card className="h-100">
+              <Card.Header className="bg-white small fw-bold text-warning">
+                MISSING SKILLS ({analysis.missing_keywords?.length || 0})
+              </Card.Header>
+              <Card.Body className="d-flex flex-wrap gap-1 align-content-start" style={{ maxHeight: "180px", overflowY: "auto" }}>
+                {analysis.missing_keywords?.map((kw) => (
+                  <Badge key={kw} bg="warning-subtle" text="warning-emphasis" className="border d-inline-flex align-items-center gap-1 fw-medium py-1 px-2">
+                    <Plus size={12} /> {kw}
+                  </Badge>
+                ))}
+              </Card.Body>
+            </Card>
+          </Col>
+        </Row>
+
+        {/* Structural Audit */}
+        {analysis.audit_checks?.length > 0 && (
+          <Card className="mb-4">
+            <Card.Header className="bg-white small fw-bold">
+              RESUME STRUCTURE &amp; IMPACT AUDIT
+            </Card.Header>
+            <ListGroup variant="flush">
+              {analysis.audit_checks.map((chk) => (
+                <ListGroup.Item key={chk.label} className="d-flex justify-content-between align-items-center small">
+                  <div>
+                    <div className="fw-semibold">{chk.label}</div>
+                    <div className="text-muted">{chk.detail}</div>
+                  </div>
+                  <Badge bg={chk.status === "pass" ? "success" : chk.status === "warn" ? "warning" : "danger"}>
+                    {chk.status.toUpperCase()}
+                  </Badge>
+                </ListGroup.Item>
+              ))}
+            </ListGroup>
+          </Card>
+        )}
+
+        <div className="d-flex justify-content-between align-items-center pt-3 border-top">
+          <Button variant="outline-secondary" size="sm" onClick={onBack}>
+            ← Upload Another Resume
+          </Button>
+          <Button variant="primary" size="sm" onClick={onContinue} className="d-inline-flex align-items-center gap-1">
+            <span>Tailor &amp; Export Resume</span>
+            <ChevronRight size={15} />
+          </Button>
         </div>
-      </div>
-
-      {/* Skills Comparison */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-6">
-        {/* Matched Skills */}
-        <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-              Matching Skills ({analysis.matching_keywords?.length || 0})
-            </h4>
-          </div>
-          <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
-            {analysis.matching_keywords?.map((kw) => (
-              <span
-                key={kw}
-                className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 font-medium border border-emerald-200/60"
-              >
-                <Check className="size-3 text-emerald-600" />
-                {kw}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Missing Skills */}
-        <div className="p-4 rounded-xl border border-slate-200 bg-white">
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-amber-700">
-              Missing Skills ({analysis.missing_keywords?.length || 0})
-            </h4>
-          </div>
-          <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
-            {analysis.missing_keywords?.map((kw) => (
-              <span
-                key={kw}
-                className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-amber-50 text-amber-700 font-medium border border-amber-200/60"
-              >
-                <Plus className="size-3 text-amber-600" />
-                {kw}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Action Buttons */}
-      <div className="flex justify-between items-center pt-3 border-t border-slate-100">
-        <button
-          type="button"
-          onClick={onBack}
-          className="px-4 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-all cursor-pointer"
-        >
-          ← Edit Resume / Job
-        </button>
-
-        <button
-          type="button"
-          onClick={onContinue}
-          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-        >
-          <span>Continue to Generated Resume</span>
-          <ChevronRight className="size-4" />
-        </button>
-      </div>
-    </div>
+      </Card.Body>
+    </Card>
   );
 }

@@ -1,265 +1,131 @@
-# ATS Resume Generator — File Structure (CSV-Based)
+# SiliconFriends — Career & ATS Resume Suite
 
-> **Stack:** React + TypeScript (Frontend) · Python/FastAPI (Backend) · PDF Generation
-> **Data Source:** 3 CSV files in `src/assets/` drive all matching and scoring logic
----
+> **Stack:** React 19 + React Router + React-Bootstrap (Frontend) · Python FastAPI + scikit-learn + pypdf + Jinja2 (Backend) · MongoDB (with automatic in-memory fallback)
 
-
-## 📊 Your CSV Data — What Each File Contains
-
-| File                                                                                              | Rows    | Purpose in App                                                 |
-| ------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------- |
-| [`cv.csv`](file:///c:/Users/Rohit/OneDrive/Desktop/sem-1-MiniProject/src/assets/cv.csv)           | ~2000   | Candidate resumes with skills, experience, education, category |
-| [`job.csv`](file:///c:/Users/Rohit/OneDrive/Desktop/sem-1-MiniProject/src/assets/job.csv)         | ~23000  | Job listings with descriptions, required skills, category      |
-| [`matches.csv`](file:///c:/Users/Rohit/OneDrive/Desktop/sem-1-MiniProject/src/assets/matches.csv) | ~122000 | Pre-computed match scores between candidates and jobs          |
-
-### CV columns (`cv.csv`)
-
-`candidate_id` · `target_position` · `resume_text` · `clean_skills_json` · `inferred_category` · `years_experience`
-
-### Job columns (`job.csv`)
-
-`job_id` · `job_title` · `category` · `job_description` · `clean_skills_json` · `years_required`
-
-### Match columns (`matches.csv`)
-
-`candidate_id` · `job_id` · `final_score` · `raw_score` · `label_strength` · `semantic_score` · `skill_score` · `position_score` · `category_score` · `experience_score` · `education_score` · `candidate_rank` · `candidate_rank_pct`
+An end-to-end **ATS Resume Analyzer, Job Recommender, Resume Tailor & Topic-Wise Interview Prep** platform powered by deterministic NLP (`TfidfVectorizer` + skill/structure auditing) and curated CSV datasets.
 
 ---
 
-## Project Root
+## Key Features
 
-```
-ats-resume-generator/
-├── frontend/                   # React + TypeScript App (Vite)
-├── backend/                    # Python FastAPI App
-├── .gitignore
-├── README.md
-└── docker-compose.yml
-```
-
----
-
-## 🖥️ Frontend — `frontend/`
-
-```
-frontend/
-├── public/
-│   └── index.html
-│
-├── src/
-│   ├── assets/
-│   │   ├── cv.csv              # ~2000 candidate resumes
-│   │   ├── job.csv             # ~23000 job listings
-│   │   └── matches.csv         # ~122000 pre-scored match pairs
-│   │
-│   ├── components/
-│   │   ├── common/
-│   │   │   ├── Button.tsx
-│   │   │   ├── Input.tsx
-│   │   │   ├── Loader.tsx
-│   │   │   ├── Badge.tsx       # skill_score / label_strength badges
-│   │   │   └── Navbar.tsx
-│   │   │
-│   │   ├── resume/
-│   │   │   ├── ResumeForm.tsx          # Build resume from scratch
-│   │   │   ├── PersonalInfoSection.tsx
-│   │   │   ├── SkillsSection.tsx       # Populates from cv.clean_skills_json
-│   │   │   ├── ExperienceSection.tsx   # Maps to cv.years_experience
-│   │   │   ├── EducationSection.tsx
-│   │   │   └── ResumePreview.tsx       # Live preview
-│   │   │
-│   │   ├── ats/
-│   │   │   ├── ATSScoreCard.tsx        # Renders final_score, label_strength
-│   │   │   ├── ScoreBreakdown.tsx      # semantic/skill/position/exp scores
-│   │   │   ├── KeywordGapChart.tsx     # Skills in job but missing from CV
-│   │   │   └── JobMatchList.tsx        # Top ranked jobs from matches.csv
-│   │   │
-│   │   ├── jobs/
-│   │   │   ├── JobSearch.tsx           # Filter job.csv by category/title
-│   │   │   ├── JobCard.tsx             # job_title + clean_skills + score
-│   │   │   └── JobDetailPanel.tsx      # Full job_description + match scores
-│   │   │
-│   │   └── templates/
-│   │       ├── TemplateSelector.tsx
-│   │       ├── MinimalTemplate.tsx
-│   │       └── ModernTemplate.tsx
-│   │
-│   ├── pages/
-│   │   ├── Home.tsx                    # Landing / category selector
-│   │   ├── CandidateDashboard.tsx      # Look up candidate_id → matches
-│   │   ├── BuildResume.tsx             # Build + download PDF
-│   │   ├── ATSChecker.tsx              # Paste resume text → score vs job
-│   │   ├── JobExplorer.tsx             # Browse job.csv with filters
-│   │   └── NotFound.tsx
-│   │
-│   ├── hooks/
-│   │   ├── useCSVData.ts               # Load & parse cv/job/matches CSVs
-│   │   ├── useCandidateMatches.ts      # Filter matches.csv by candidate_id
-│   │   ├── useJobSearch.ts             # Search/filter job.csv
-│   │   └── useATSScore.ts             # Call backend /ats/analyze
-│   │
-│   ├── services/
-│   │   ├── api.ts                      # Axios instance for backend calls
-│   │   └── csvLoader.ts               # Papa Parse wrappers for 3 CSVs
-│   │
-│   ├── store/
-│   │   ├── candidateStore.ts           # Selected candidate + their matches
-│   │   ├── resumeStore.ts              # Form-built resume state
-│   │   └── jobStore.ts                 # Loaded jobs + selected job
-│   │
-│   ├── types/
-│   │   ├── candidate.ts                # CandidateRow (maps cv.csv columns)
-│   │   ├── job.ts                      # JobRow (maps job.csv columns)
-│   │   └── match.ts                    # MatchRow (maps matches.csv columns)
-│   │
-│   ├── utils/
-│   │   ├── scoreHelpers.ts             # label_strength → color, percentile
-│   │   ├── skillParser.ts              # Parse clean_skills_json string
-│   │   └── formatters.ts              # Date, years_experience display
-│   │
-│   ├── styles/
-│   │   ├── index.css
-│   │   └── templates.css
-│   │
-│   ├── App.tsx
-│   ├── main.tsx
-│   └── routes.tsx
-│
-├── .env
-├── tailwind.config.js
-├── vite.config.ts
-└── package.json
-```
+1. **Authentication & Guest Mode (`/login`)**
+   - Validated **Sign Up** & **Sign In** (enforces valid full name, email format, strong password with no whitespace, confirm password, and show/hide toggle).
+   - **Continue as Guest** option for quick demos (displays **Sign In** instead of **Sign Out** in the navbar).
+2. **4-Step ATS Analyzer & Resume Tailor (`/analyzer/*`)**
+   - **Step 1 — Target Job (`/analyzer/target-job`):** Paste a custom Job Description, search real jobs from `job.csv`, or fetch live remote tech jobs via Remotive's public API (with local dataset fallback).
+   - **Step 2 — Upload Resume (`/analyzer/upload`):** Upload a PDF resume (`pypdf` text extraction + non-resume validation guard that rejects class notes or unrelated PDFs).
+   - **Step 3 — Multi-Factor ATS Analysis (`/analyzer/review`):** 5-factor breakdown (**Skill Coverage**, **Semantic Relevance**, **Experience Fit**, **Education Fit**, **ATS Structure & Impact**), dataset percentile benchmark against `matches.csv`, matched vs. missing skills, and structural audit checks.
+   - **Step 4 — Tailor & Export (`/analyzer/tailor`):** Pre-fills your extracted resume sections, lets you add missing skills with one click, run **Re-score Tailored Resume**, and export via **Print / Save PDF**.
+3. **Best-Fit Job Recommender (`/jobs`)**
+   - Upload your resume once (or reuse your current resume) to rank top matching roles from `job.csv`, view matched/missing skills per role, and jump straight into tailoring for any role.
+4. **Topic-Wise Interview Question Prep (`/prep`)**
+   - Backed by `backend/data/questions.csv` (48 questions across 12 topics with Easy/Medium/Hard difficulty, key points, and sample answers).
+   - Filter by topic, difficulty, or search keyword, load questions matching your ATS skill gaps, and track practiced questions.
+5. **Analysis History (`/history`)**
+   - Lists past resume analyses and score progression via `GET /api/v1/ats/submissions`.
 
 ---
 
-## 🐍 Backend — `backend/`
+## Project Structure
 
-```
-backend/
-├── app/
-│   ├── main.py                         # FastAPI entry point
-│   ├── config.py                       # CORS, env vars
-│   │
-│   ├── api/
-│   │   └── v1/
-│   │       ├── resume.py               # POST /resume/generate → PDF
-│   │       ├── ats.py                  # POST /ats/analyze → scores
-│   │       ├── candidates.py           # GET /candidates/{id}/matches
-│   │       └── jobs.py                 # GET /jobs?category=&title=
-│   │
-│   ├── schemas/
-│   │   ├── candidate.py                # Pydantic model from cv.csv shape
-│   │   ├── job.py                      # Pydantic model from job.csv shape
-│   │   └── match.py                    # Pydantic model from matches.csv shape
-│   │
+```text
+sem-1-MiniProject/
+├── backend/
+│   ├── app/
+│   │   ├── main.py                      # FastAPI entry point & lifespan dataset loader
+│   │   ├── config.py                    # Pydantic settings (MongoDB URI / DB name)
+│   │   ├── api/v1/
+│   │   │   ├── auth.py                  # POST /auth/signup, /auth/login (validated)
+│   │   │   ├── ats.py                   # POST /ats/analyze, /ats/rescore, GET /ats/submissions
+│   │   │   ├── jobs.py                  # GET /jobs/, /jobs/categories, /jobs/live, POST /jobs/recommend
+│   │   │   ├── questions.py             # GET /questions/topics, /questions/, POST /questions/from-gaps
+│   │   │   └── resume.py                # POST /resume/render, /resume/auto-optimize
+│   │   ├── data/
+│   │   │   ├── loder.py                 # Loads cv.csv, job.csv, matches.csv, questions.csv
+│   │   │   └── cache.py                 # In-memory DataFrame cache
+│   │   ├── db/
+│   │   │   └── database.py              # Async Motor MongoDB client + in-memory fallback
+│   │   ├── services/
+│   │   │   └── ats_analyzer.py          # Resume parser, non-resume guard, multi-factor ATS scorer
+│   │   ├── templates/
+│   │   │   ├── minimal.html             # Classic ATS print-ready resume template
+│   │   │   └── mordern.html             # Modern Blue print-ready resume template
+│   │   └── utils/
+│   │       ├── pdf_extractor.py         # pypdf text extractor
+│   │       ├── security.py              # PBKDF2-HMAC-SHA256 password hashing
+│   │       └── text_cleaner.py          # Text sanitization & canonical skill/alias matching
 │   ├── data/
-│   │   ├── loader.py                   # Load cv/job/matches CSVs with pandas
-│   │   └── cache.py                    # In-memory cache (DataFrames)
-│   │
-│   ├── services/
-│   │   ├── pdf_generator.py            # Jinja2 → WeasyPrint → PDF bytes
-│   │   ├── ats_analyzer.py             # Score resume vs job description
-│   │   │                               #   uses skill_score, semantic_score
-│   │   │                               #   logic from matches.csv columns
-│   │   ├── match_service.py            # Query matches.csv by candidate/job
-│   │   └── keyword_extractor.py        # Extract skills from raw resume text
-│   │
-│   ├── templates/
-│   │   ├── minimal.html
-│   │   └── modern.html
-│   │
-│   └── utils/
-│       ├── score_utils.py              # Replicate final_score formula
-│       └── text_cleaner.py
+│   │   ├── cv.csv                       # Candidate resume dataset
+│   │   ├── job.csv                      # Job postings dataset
+│   │   ├── matches.csv                  # Benchmarked match score distribution
+│   │   └── questions.csv                # Topic-wise interview question bank (48 questions, 12 topics)
+│   └── requirements.txt
 │
-├── data/                               # Backend copy of CSVs (or symlink)
-│   ├── cv.csv
-│   ├── job.csv
-│   └── matches.csv
-│
-├── tests/
-│   ├── test_ats.py
-│   ├── test_match_service.py
-│   └── test_pdf.py
-│
-├── requirements.txt
-├── .env
-└── Dockerfile
+└── frontend/
+    ├── src/
+    │   ├── main.jsx                     # BrowserRouter + Bootstrap CSS entry
+    │   ├── App.jsx                      # Routes, Navbar, Auth/Guest state
+    │   ├── index.css                    # Base typography & page styles
+    │   ├── lib/api.js                   # API_BASE helper
+    │   └── component/
+    │       ├── AuthCard.jsx             # Bootstrap Sign In / Sign Up with validation
+    │       ├── Stepper.jsx              # 4-step wizard progress bar
+    │       ├── TargetJobCard.jsx        # Custom JD / Dataset / Live Tech Jobs selector
+    │       ├── UploadResumeCard.jsx     # Simple PDF resume uploader
+    │       ├── ReviewInfoCard.jsx       # Multi-factor ATS breakdown & audit
+    │       ├── GeneratedResumeCard.jsx  # Editable resume sections, re-score & Print/PDF export
+    │       ├── JobRecommenderView.jsx   # Best-fit job matcher
+    │       ├── QuestionPrepView.jsx     # Topic-wise interview question practice
+    │       └── HistoryView.jsx          # Past submission history
+    ├── package.json
+    └── vite.config.js
 ```
 
 ---
 
-## 🔄 Key API Contracts
+## Backend API Endpoints
 
-| Method | Endpoint                                    | Maps to CSV                                          |
-| ------ | ------------------------------------------- | ---------------------------------------------------- |
-| `GET`  | `/api/v1/candidates/{candidate_id}/matches` | `matches.csv` filtered by `candidate_id`             |
-| `GET`  | `/api/v1/jobs?category=IT&title=Engineer`   | `job.csv` filtered + paginated                       |
-| `POST` | `/api/v1/ats/analyze`                       | Scores text vs job using `matches.csv` scoring logic |
-| `POST` | `/api/v1/resume/generate`                   | Resume JSON → PDF download                           |
-
----
-
-## 🎯 Score Columns Explained (`matches.csv`)
-
-| Column               | Description                                             | UI Use                 |
-| -------------------- | ------------------------------------------------------- | ---------------------- |
-| `final_score`        | Weighted overall score (0–1)                            | Main ATS score badge   |
-| `label_strength`     | `strong_positive` / `medium_positive` / `weak_positive` | Color-coded label      |
-| `semantic_score`     | Sentence-level semantic similarity                      | "Content match" bar    |
-| `skill_score`        | Exact/fuzzy skill overlap                               | "Skills match" bar     |
-| `position_score`     | Title/role alignment                                    | "Role match" bar       |
-| `experience_score`   | Years experience vs required                            | "Experience match" bar |
-| `education_score`    | Education level match                                   | "Education match" bar  |
-| `candidate_rank`     | Rank vs all candidates for that job                     | "You rank #N"          |
-| `candidate_rank_pct` | Percentile (0–1)                                        | "Top X%" display       |
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/auth/signup` | Register user with strong password & email validation |
+| `POST` | `/api/v1/auth/login` | Authenticate user credentials |
+| `POST` | `/api/v1/ats/analyze` | Validate PDF resume, run multi-factor ATS analysis, save submission |
+| `POST` | `/api/v1/ats/rescore` | Re-score edited resume text against target JD |
+| `GET` | `/api/v1/ats/submissions` | Fetch saved ATS analysis history |
+| `GET` | `/api/v1/jobs/` | Search & paginate `job.csv` |
+| `GET` | `/api/v1/jobs/categories` | List job categories and counts |
+| `GET` | `/api/v1/jobs/live` | Fetch live jobs from Remotive API (with local `job.csv` fallback) |
+| `POST` | `/api/v1/jobs/recommend` | Rank top matching jobs from `job.csv` for an uploaded resume |
+| `GET` | `/api/v1/questions/topics` | List interview prep topics & difficulty counts from `questions.csv` |
+| `GET` | `/api/v1/questions/` | Filter interview questions by topic, difficulty, or search keyword |
+| `POST` | `/api/v1/questions/from-gaps` | Fetch questions matching ATS skill gaps |
+| `POST` | `/api/v1/resume/render` | Render print-ready HTML for Save as PDF export |
 
 ---
 
-## 📦 Core Dependencies
+## How to Run Locally
 
-### Frontend
+### 1. Start the Backend (Terminal 1)
+From the project root (`sem-1-MiniProject`):
 
-| Package            | Purpose                               |
-| ------------------ | ------------------------------------- |
-| `papaparse`        | Parse cv/job/matches CSVs in browser  |
-| `zustand`          | Global state (candidate, job, resume) |
-| `axios`            | Backend API calls                     |
-| `tailwindcss`      | Styling                               |
-| `react-router-dom` | Routing                               |
-| `recharts`         | Score breakdown charts                |
-
-### Backend
-
-| Package               | Purpose                                 |
-| --------------------- | --------------------------------------- |
-| `fastapi` + `uvicorn` | Web framework                           |
-| `pandas`              | Load and query CSVs                     |
-| `pydantic`            | Schema validation                       |
-| `weasyprint`          | PDF generation                          |
-| `jinja2`              | HTML templates for PDF                  |
-| `scikit-learn`        | TF-IDF / cosine similarity for live ATS |
-
----
-
-## 🏗️ Data Flow
-
-```mermaid
-flowchart TD
-    A["cv.csv\n~2000 candidates"] --> D["Backend\nloader.py / cache.py"]
-    B["job.csv\n~23000 jobs"] --> D
-    C["matches.csv\n~122000 pairs"] --> D
-
-    D --> E["GET /candidates/id/matches\n→ ranked job list"]
-    D --> F["GET /jobs\n→ filtered job search"]
-
-    G["User builds resume\nin ResumeForm.tsx"] --> H["POST /ats/analyze\n→ score vs job"]
-    H --> I["ats_analyzer.py\nreplicates final_score formula"]
-    I --> J["ATSScoreCard\nScoreBreakdown\nKeywordGapChart"]
-
-    G --> K["POST /resume/generate"]
-    K --> L["pdf_generator.py\nJinja2 → WeasyPrint"]
-    L --> M["PDF Download"]
+```powershell
+cd backend
+.\venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+- API runs at: `http://127.0.0.1:8000`
+- Swagger docs: `http://127.0.0.1:8000/docs`
+
+### 2. Start the Frontend (Terminal 2)
+From the project root:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+- App runs at: `http://localhost:5173`
+
+### 3. Database Configuration (Optional Local MongoDB)
+By default, [config.py](backend/app/config.py) connects to `mongodb://localhost:27017` (`ats_db`) if no `.env.local` overrides it. If MongoDB is unreachable, [database.py](backend/app/db/database.py) automatically activates an in-memory fallback store so authentication and analysis history continue working without errors.

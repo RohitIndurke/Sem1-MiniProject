@@ -1,50 +1,91 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import {
+  Routes,
+  Route,
+  NavLink,
+  Navigate,
+  Outlet,
+  useNavigate,
+  useLocation,
+  Link,
+} from "react-router-dom";
+import { Navbar, Nav, Container, Button, Badge } from "react-bootstrap";
 import { AuthCard } from "./component/AuthCard";
 import { Stepper } from "./component/Stepper";
 import { TargetJobCard } from "./component/TargetJobCard";
 import { UploadResumeCard } from "./component/UploadResumeCard";
 import { ReviewInfoCard } from "./component/ReviewInfoCard";
 import { GeneratedResumeCard } from "./component/GeneratedResumeCard";
-import { LogOut } from "lucide-react";
+import { JobRecommenderView } from "./component/JobRecommenderView";
+import { HistoryView } from "./component/HistoryView";
+import { QuestionPrepView } from "./component/QuestionPrepView";
+import { API_BASE } from "./lib/api";
+import { LogOut, LogIn, FileCheck2, Compass, History, BookOpen } from "lucide-react";
+
+const STEP_PATHS = [
+  "/analyzer/target-job",
+  "/analyzer/upload",
+  "/analyzer/review",
+  "/analyzer/tailor",
+];
+
+function AnalyzerLayout() {
+  const { pathname } = useLocation();
+  const stepIdx = STEP_PATHS.findIndex((p) => pathname.startsWith(p));
+  const currentStep = stepIdx >= 0 ? stepIdx + 1 : 1;
+
+  return (
+    <div className="w-100 mx-auto" style={{ maxWidth: "820px" }}>
+      <Stepper currentStep={currentStep} />
+      <Outlet />
+    </div>
+  );
+}
+
+function ProtectedRoute({ user, children }) {
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+}
 
 export const App = () => {
-  const [user, setUser] = useState(null);
-  const [checkingAuth, setCheckingAuth] = useState(true);
+  const navigate = useNavigate();
 
-  // Stepper state: 1: Target Job, 2: Upload & Analyze, 3: Review Info, 4: Generated Resume
-  const [currentStep, setCurrentStep] = useState(1);
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("ats_user");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
-  // Workflow data
   const [jdText, setJdText] = useState("");
+  const [selectedJobMeta, setSelectedJobMeta] = useState(null);
   const [uploadedFile, setUploadedFile] = useState(null);
+  const [resumeText, setResumeText] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState(null);
   const [analysisResult, setAnalysisResult] = useState(null);
 
-  // Check saved session on mount
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("ats_user");
-      if (saved) {
-        setUser(JSON.parse(saved));
-      }
-    } catch (e) {
-      console.error("Failed to parse saved user:", e);
-    } finally {
-      setCheckingAuth(false);
-    }
-  }, []);
+  const handleAuthSuccess = (authenticatedUser) => {
+    localStorage.setItem("ats_user", JSON.stringify(authenticatedUser));
+    setUser(authenticatedUser);
+    navigate("/analyzer/target-job", { replace: true });
+  };
 
   const handleLogout = () => {
     localStorage.removeItem("ats_user");
     setUser(null);
-    setCurrentStep(1);
     setJdText("");
+    setSelectedJobMeta(null);
     setUploadedFile(null);
+    setResumeText("");
     setAnalysisResult(null);
+    navigate("/login", { replace: true });
   };
 
-  // Step 2: Handle Upload & AI Analysis
   const handleStartAnalysis = async (file) => {
     if (!file || !jdText.trim()) return;
 
@@ -55,12 +96,16 @@ export const App = () => {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("jd", jdText);
+    if (selectedJobMeta?.job_title) formData.append("job_title", selectedJobMeta.job_title);
+    if (selectedJobMeta?.years_required != null) {
+      formData.append("years_required", String(selectedJobMeta.years_required));
+    }
 
     const startTime = Date.now();
-    const MIN_SCAN_TIME = 3000; // Guaranteed 3-second AI analysis animation
+    const MIN_SCAN_TIME = 1200;
 
     try {
-      const fetchPromise = fetch("http://localhost:8000/api/v1/ats/analyze", {
+      const fetchPromise = fetch(`${API_BASE}/ats/analyze`, {
         method: "POST",
         body: formData,
       });
@@ -77,7 +122,8 @@ export const App = () => {
 
       const data = await res.json();
       setAnalysisResult(data.analysis);
-      setCurrentStep(3); // Advance to Review Info
+      if (data.resume_text) setResumeText(data.resume_text);
+      navigate("/analyzer/review");
     } catch (err) {
       console.error("Upload & Analysis error:", err);
       const elapsed = Date.now() - startTime;
@@ -90,123 +136,267 @@ export const App = () => {
     }
   };
 
+  const handleTailorFromRecommender = async (job, recommendedResumeText) => {
+    const textToUse = recommendedResumeText || resumeText;
+    setJdText(job.job_description || "");
+    setSelectedJobMeta({
+      job_title: job.job_title,
+      company: job.category,
+      years_required: job.years_required ?? null,
+    });
+    if (textToUse) setResumeText(textToUse);
+
+    if (textToUse && job.job_description) {
+      try {
+        const res = await fetch(`${API_BASE}/ats/rescore`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            resume_text: textToUse,
+            jd: job.job_description,
+            job_title: job.job_title,
+            years_required: job.years_required ?? null,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setAnalysisResult(data.analysis);
+          navigate("/analyzer/review");
+          return;
+        }
+      } catch (e) {
+        console.error("Quick analyze failed:", e);
+      }
+    }
+    navigate("/analyzer/upload");
+  };
+
   const handleResetWorkflow = () => {
-    setCurrentStep(1);
     setJdText("");
+    setSelectedJobMeta(null);
     setUploadedFile(null);
     setAnalysisResult(null);
     setAnalysisError(null);
+    navigate("/analyzer/target-job");
   };
 
-  if (checkingAuth) {
-    return (
-      <main className="min-h-screen w-full flex items-center justify-center bg-slate-50">
-        <div className="size-8 rounded-full border-2 border-blue-600 border-t-transparent animate-spin" />
-      </main>
-    );
-  }
+  const isGuest = Boolean(user?.isGuest || user?.email === "guest@siliconfriends.com");
+
+  const navItems = [
+    { to: "/analyzer", label: "ATS Analyzer & Tailor", icon: FileCheck2 },
+    { to: "/jobs", label: "Best-Fit Jobs", icon: Compass },
+    { to: "/prep", label: "Question Prep", icon: BookOpen },
+    { to: "/history", label: "History", icon: History },
+  ];
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 flex flex-col font-sans">
-      {/* Top Application Header */}
-      <header className="border-b border-slate-200/80 bg-white sticky top-0 z-50 px-6 sm:px-12 py-3.5">
-        <div className="w-full flex items-center justify-between">
-          {/* Brand Wordmark */}
-          <div className="flex items-center">
-            <span className="font-bold text-lg text-slate-900 tracking-tight">
-              SiliconFriends
-            </span>
-          </div>
+    <div className="min-vh-100 d-flex flex-column bg-light">
+      <Navbar bg="white" expand="lg" sticky="top" className="border-bottom shadow-sm py-2">
+        <Container fluid className="px-3 px-md-4">
+          <Navbar.Brand
+            as={Link}
+            to={user ? "/analyzer/target-job" : "/login"}
+            className="fw-bold d-flex align-items-center gap-2"
+          >
+            <span>SiliconFriends</span>
+            <Badge bg="primary-subtle" text="primary" className="fw-semibold d-none d-md-inline">
+              ATS Suite
+            </Badge>
+          </Navbar.Brand>
 
-          {/* User Status / Actions */}
-          {user ? (
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-700">
-                <div className="size-5 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[10px]">
-                  {user.name ? user.name[0].toUpperCase() : "U"}
+          {user && <Navbar.Toggle aria-controls="main-navbar-nav" />}
+
+          <Navbar.Collapse id="main-navbar-nav">
+            {user && (
+              <Nav variant="pills" className="mx-auto my-2 my-lg-0 gap-1">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Nav.Link
+                      key={item.to}
+                      as={NavLink}
+                      to={item.to}
+                      className="d-flex align-items-center gap-1.5 px-3 py-1.5 small fw-semibold"
+                    >
+                      <Icon size={15} className="me-1" />
+                      {item.label}
+                    </Nav.Link>
+                  );
+                })}
+              </Nav>
+            )}
+
+            <div className="ms-auto d-flex align-items-center gap-2">
+              {user ? (
+                <>
+                  <Badge bg="light" text="dark" className="border py-2 px-3 fw-medium">
+                    {user.name}
+                  </Badge>
+                  {isGuest ? (
+                    <Button
+                      variant="outline-primary"
+                      size="sm"
+                      onClick={handleLogout}
+                      className="d-flex align-items-center gap-1"
+                    >
+                      <LogIn size={14} />
+                      <span>Sign In</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline-danger"
+                      size="sm"
+                      onClick={handleLogout}
+                      className="d-flex align-items-center gap-1"
+                    >
+                      <LogOut size={14} />
+                      <span>Sign Out</span>
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <span className="small text-muted">Not signed in</span>
+              )}
+            </div>
+          </Navbar.Collapse>
+        </Container>
+      </Navbar>
+
+      <Container as="main" className="py-4 flex-grow-1 d-flex flex-column align-items-center">
+        <Routes>
+          <Route
+            path="/login"
+            element={
+              user ? (
+                <Navigate to="/analyzer/target-job" replace />
+              ) : (
+                <div className="w-100 d-flex flex-column align-items-center pt-4 gap-3" style={{ maxWidth: "440px" }}>
+                  <AuthCard onSuccess={handleAuthSuccess} />
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="text-decoration-none text-secondary"
+                    onClick={() =>
+                      handleAuthSuccess({
+                        name: "Guest User",
+                        email: "guest@siliconfriends.com",
+                        isGuest: true,
+                      })
+                    }
+                  >
+                    Skip login &amp; continue as Guest →
+                  </Button>
                 </div>
-                <span className="font-medium hidden sm:inline">
-                  {user.name}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="text-xs text-slate-500 hover:text-red-600 font-medium flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <LogOut className="size-3.5" />
-                <span className="hidden sm:inline">Sign Out</span>
-              </button>
-            </div>
-          ) : (
-            <div className="text-xs text-slate-400">
-              Not signed in
-            </div>
-          )}
-        </div>
-      </header>
+              )
+            }
+          />
 
-      {/* Main View Area */}
-      <main className="flex-1 w-full px-6 sm:px-12 py-8 flex flex-col justify-start">
-        {!user ? (
-          /* AUTH SCREEN */
-          <div className="w-full flex flex-col items-center justify-center pt-8 sm:pt-14 space-y-4">
-            <AuthCard onSuccess={(authenticatedUser) => setUser(authenticatedUser)} />
-            <button
-              type="button"
-              onClick={() => setUser({ name: "Guest User", email: "guest@siliconfriends.com" })}
-              className="text-xs text-slate-400 hover:text-blue-600 transition-colors underline underline-offset-4 cursor-pointer"
-            >
-              Skip login & continue as Guest →
-            </button>
-          </div>
-        ) : (
-          /* WORKFLOW WIZARD (Left-aligned matching reference screenshots) */
-          <div className="w-full max-w-2xl flex flex-col space-y-4">
-            {/* Top 4-Step Stepper */}
-            <Stepper currentStep={currentStep} />
+          <Route
+            path="/analyzer"
+            element={
+              <ProtectedRoute user={user}>
+                <AnalyzerLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="target-job" replace />} />
+            <Route
+              path="target-job"
+              element={
+                <TargetJobCard
+                  jdText={jdText}
+                  setJdText={setJdText}
+                  selectedJobMeta={selectedJobMeta}
+                  setSelectedJobMeta={setSelectedJobMeta}
+                  onContinue={() => navigate("/analyzer/upload")}
+                />
+              }
+            />
+            <Route
+              path="upload"
+              element={
+                jdText.trim() ? (
+                  <UploadResumeCard
+                    onBack={() => navigate("/analyzer/target-job")}
+                    onFileUploaded={handleStartAnalysis}
+                    analyzing={analyzing}
+                    error={analysisError}
+                  />
+                ) : (
+                  <Navigate to="/analyzer/target-job" replace />
+                )
+              }
+            />
+            <Route
+              path="review"
+              element={
+                analysisResult ? (
+                  <ReviewInfoCard
+                    analysis={analysisResult}
+                    filename={uploadedFile?.name || "Uploaded Resume"}
+                    onBack={() => navigate("/analyzer/upload")}
+                    onContinue={() => navigate("/analyzer/tailor")}
+                  />
+                ) : (
+                  <Navigate to="/analyzer/target-job" replace />
+                )
+              }
+            />
+            <Route
+              path="tailor"
+              element={
+                analysisResult ? (
+                  <GeneratedResumeCard
+                    analysis={analysisResult}
+                    jdText={jdText}
+                    resumeText={resumeText}
+                    selectedJobMeta={selectedJobMeta}
+                    onReset={handleResetWorkflow}
+                    onBack={() => navigate("/analyzer/review")}
+                  />
+                ) : (
+                  <Navigate to="/analyzer/target-job" replace />
+                )
+              }
+            />
+          </Route>
 
-            {/* Step 1: Target Job */}
-            {currentStep === 1 && (
-              <TargetJobCard
-                jdText={jdText}
-                setJdText={setJdText}
-                onContinue={() => setCurrentStep(2)}
-              />
-            )}
+          <Route
+            path="/jobs"
+            element={
+              <ProtectedRoute user={user}>
+                <JobRecommenderView
+                  existingResumeText={resumeText}
+                  onTailorForJob={handleTailorFromRecommender}
+                />
+              </ProtectedRoute>
+            }
+          />
 
-            {/* Step 2: Upload & Analyze */}
-            {currentStep === 2 && (
-              <UploadResumeCard
-                onBack={() => setCurrentStep(1)}
-                onFileUploaded={handleStartAnalysis}
-                analyzing={analyzing}
-                error={analysisError}
-              />
-            )}
+          <Route
+            path="/prep"
+            element={
+              <ProtectedRoute user={user}>
+                <QuestionPrepView analysis={analysisResult} />
+              </ProtectedRoute>
+            }
+          />
 
-            {/* Step 3: Review Info */}
-            {currentStep === 3 && (
-              <ReviewInfoCard
-                analysis={analysisResult}
-                filename={uploadedFile?.name || "resume.pdf"}
-                onBack={() => setCurrentStep(2)}
-                onContinue={() => setCurrentStep(4)}
-              />
-            )}
+          <Route
+            path="/history"
+            element={
+              <ProtectedRoute user={user}>
+                <HistoryView />
+              </ProtectedRoute>
+            }
+          />
 
-            {/* Step 4: Generated Resume */}
-            {currentStep === 4 && (
-              <GeneratedResumeCard
-                analysis={analysisResult}
-                jdText={jdText}
-                onReset={handleResetWorkflow}
-                onBack={() => setCurrentStep(3)}
-              />
-            )}
-          </div>
-        )}
-      </main>
+          <Route
+            path="*"
+            element={<Navigate to={user ? "/analyzer/target-job" : "/login"} replace />}
+          />
+        </Routes>
+      </Container>
     </div>
   );
 };

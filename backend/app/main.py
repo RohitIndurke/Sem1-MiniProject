@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.data.loder import load_all_data
 from app.data.cache import DATA
 from app.db.database import connect_db, close_db
-from app.api.v1 import ats, jobs, candidates, resume, auth
+from app.api.v1 import ats, jobs, candidates, resume, auth, questions
 
 
 @asynccontextmanager
@@ -30,7 +30,12 @@ app = FastAPI(
 # Allow frontend requests
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://localhost",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -86,6 +91,12 @@ app.include_router(
     auth.router,
     prefix="/api/v1/auth",
     tags=["Auth"]
+)
+
+app.include_router(
+    questions.router,
+    prefix="/api/v1/questions",
+    tags=["Questions"]
 )
 
 if __name__ == "__main__":

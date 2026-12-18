@@ -34,12 +34,11 @@ async def connect_db():
         )
         await client.admin.command("ping")
         is_connected = True
-        print(f"✅ Connected to MongoDB Atlas | db: {settings.MONGODB_DB_NAME}")
+        print(f"✅ Connected to MongoDB | db: {settings.MONGODB_DB_NAME}")
     except Exception as e:
         is_connected = False
         print(
-            f"⚠️ Notice: MongoDB Atlas ping failed ({type(e).__name__}).\n"
-            f"   Root cause: Your IP needs to be whitelisted in MongoDB Atlas Network Access.\n"
+            f"⚠️ Notice: MongoDB ping failed ({type(e).__name__}).\n"
             f"   Activating in-memory fallback store so auth & analyze workflows work uninterrupted."
         )
 

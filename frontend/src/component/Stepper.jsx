@@ -1,61 +1,44 @@
+import { Badge, ProgressBar } from "react-bootstrap";
 import { Check } from "lucide-react";
 
 export function Stepper({ currentStep }) {
   const steps = [
     { number: 1, label: "Target Job" },
-    { number: 2, label: "Upload & Analyze" },
-    { number: 3, label: "Review Info" },
-    { number: 4, label: "Generated Resume" },
+    { number: 2, label: "Upload Resume" },
+    { number: 3, label: "ATS Analysis" },
+    { number: 4, label: "Tailor & PDF" },
   ];
 
+  const progressPct = ((currentStep - 1) / (steps.length - 1)) * 100;
+
   return (
-    <div className="w-full max-w-2xl pb-6">
-      <div className="flex items-center justify-between">
-        {steps.map((step, index) => {
+    <div className="mb-4">
+      <div className="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        {steps.map((step) => {
           const isCompleted = step.number < currentStep;
           const isActive = step.number === currentStep;
-
           return (
-            <div key={step.number} className="flex-1 flex items-center">
-              {/* Step Icon & Label */}
-              <div className="flex items-center gap-2 shrink-0">
-                <div
-                  className={`size-6 sm:size-7 rounded-full flex items-center justify-center font-bold text-xs transition-all ${
-                    isCompleted
-                      ? "bg-blue-600 text-white"
-                      : isActive
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "bg-slate-100 text-slate-400 font-semibold"
-                  }`}
-                >
-                  {isCompleted ? <Check className="size-3.5 stroke-[3]" /> : step.number}
-                </div>
-
-                <span
-                  className={`text-xs sm:text-sm transition-colors whitespace-nowrap ${
-                    isActive
-                      ? "font-bold text-slate-900"
-                      : isCompleted
-                      ? "font-medium text-slate-700"
-                      : "font-normal text-slate-400"
-                  }`}
-                >
-                  {step.label}
-                </span>
-              </div>
-
-              {/* Connecting Line */}
-              {index < steps.length - 1 && (
-                <div
-                  className={`flex-1 h-[2px] mx-2 sm:mx-4 transition-all ${
-                    isCompleted ? "bg-blue-600" : "bg-slate-200"
-                  }`}
-                />
-              )}
+            <div key={step.number} className="d-flex align-items-center gap-2">
+              <Badge
+                pill
+                bg={isCompleted || isActive ? "primary" : "secondary"}
+                className="d-inline-flex align-items-center justify-content-center"
+                style={{ width: "24px", height: "24px" }}
+              >
+                {isCompleted ? <Check size={13} /> : step.number}
+              </Badge>
+              <span
+                className={`small ${
+                  isActive ? "fw-bold text-dark" : isCompleted ? "fw-medium text-secondary" : "text-muted"
+                }`}
+              >
+                {step.label}
+              </span>
             </div>
           );
         })}
       </div>
+      <ProgressBar now={progressPct} style={{ height: "5px" }} />
     </div>
   );
 }
